@@ -122,7 +122,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
         if (!economy.withdrawPlayer(p, amount).transactionSuccess()) { p.sendMessage("§cPayment failed."); return; }
         if (a.bidder() != null) {
             Player old = Bukkit.getPlayer(a.bidder());
-            var refund = economy.depositPlayer(a.bidder(), a.highestBid());
+            var refund = economy.depositPlayer(Bukkit.getOfflinePlayer(a.bidder()), a.highestBid());
             if (!refund.transactionSuccess()) {
                 economy.depositPlayer(p, amount);
                 p.sendMessage("§cPrevious bidder refund failed; bid cancelled. Staff have been alerted.");
@@ -160,7 +160,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
                     else getLogger().warning("Unsold item for offline seller " + a.sellerName() + " needs return delivery.");
                 } else {
                     double tax = a.highestBid() * getConfig().getDouble("tax-percent", 5) / 100.0;
-                    economy.depositPlayer(a.seller(), a.highestBid() - tax);
+                    economy.depositPlayer(Bukkit.getOfflinePlayer(a.seller()), a.highestBid() - tax);
                     Player winner = Bukkit.getPlayer(a.bidder());
                     if (winner != null) giveOrDrop(winner, a.item());
                     else getLogger().warning("Won item for offline bidder " + a.bidder() + " needs delivery.");
