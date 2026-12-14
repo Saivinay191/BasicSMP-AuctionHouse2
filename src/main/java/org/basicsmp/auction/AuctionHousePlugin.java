@@ -199,12 +199,19 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
             p.sendMessage("§cHold the item you want to sell, then click Sell again.");
             return;
         }
+        if (pendingInputs.containsKey(p.getUniqueId())) {
+            p.sendMessage("§cYou already have an auction input in progress. Type cancel first.");
+            return;
+        }
+
+        // Keep the real item safely in the player's hand until the listing is saved.
         ItemStack listing = hand.clone();
-        p.getInventory().setItemInMainHand(null);
         pendingInputs.put(p.getUniqueId(), new PendingInput(InputType.SELL_PRICE, -1, listing, 0));
         p.closeInventory();
-        p.sendMessage("§aYour item is reserved for this listing.");
-        p.sendMessage("§eType the starting price in chat. Type §ccancel §eto abort and get your item back.");
+        p.sendMessage("§aSelling: §f" + listing.getAmount() + "x " + listing.getType());
+        p.sendMessage("§eEnter the starting price in chat.");
+        p.sendMessage("§7Your item will NOT be removed unless the auction is successfully listed.");
+        p.sendMessage("§7Type §ccancel §7to stop.");
     }
 
     private void openDurationMenu(Player p, double price) {
@@ -272,9 +279,8 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
         Player player = event.getPlayer();
         if (message.equalsIgnoreCase("cancel")) {
             pendingInputs.remove(playerId);
-            if (pending.type() == InputType.SELL_PRICE && pending.item() != null) {
-                Bukkit.getScheduler().runTask(this, () -> giveOrDrop(player, pending.item()));
-                player.sendMessage("§eListing cancelled; your item has been returned.");
+            if (pending.type() == InputType.SELL_PRICE) {
+                player.sendMessage("§eListing cancelled. Your item was never removed.");
             } else player.sendMessage("§eBid cancelled.");
             return;
         }
@@ -377,8 +383,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
             if (pending == null || pending.type() != InputType.SELL_PRICE) { p.closeInventory(); return; }
             if (slot == 22) {
                 pendingInputs.remove(p.getUniqueId());
-                giveOrDrop(p, pending.item());
-                p.sendMessage("§eListing cancelled; your item has been returned.");
+                p.sendMessage("§eListing cancelled. Your item was never removed.");
                 p.closeInventory();
                 return;
             }
@@ -386,12 +391,26 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
             int[] slots = {10, 11, 12, 14, 15, 16};
             for (int i = 0; i < Math.min(durations.size(), slots.length); i++) {
                 if (slot == slots[i]) {
-                    pendingInputs.remove(p.getUniqueId());
-                    try { createAuction(p, pending.item(), pending.price(), durations.get(i)); }
-                    catch (Exception ex) {
-                        giveOrDrop(p, pending.item());
+                    ItemStack hand = p.getInventory().getItemInMainHand();
+                    if (hand.getType() == Material.AIR
+                            || hand.getAmount() != pending.item().getAmount()
+                            || !hand.isSimilar(pending.item())) {
+                        pendingInputs.remove(p.getUniqueId());
+                        p.closeInventory();
+                        p.sendMessage("§cYour held item changed while listing. Nothing was listed and no item was taken.");
+                        return;
+                    }
+
+                    try {
+                        // Save the auction first. Only remove the item after the database insert succeeds.
+                        createAuction(p, pending.item(), pending.price(), durations.get(i));
+                        p.getInventory().setItemInMainHand(null);
+                        pendingInputs.remove(p.getUniqueId());
+                    } catch (Exception ex) {
+                        pendingInputs.remove(p.getUniqueId());
                         getLogger().severe("Could not create auction: " + ex.getMessage());
-                        p.sendMessage("§cListing failed; your item has been returned.");
+                        p.closeInventory();
+                        p.sendMessage("§cListing failed. Your item is still in your hand.");
                     }
                     return;
                 }
