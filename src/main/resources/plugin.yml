@@ -1,0 +1,12 @@
+name: BasicSMPAuctionHouse
+version: 0.1.0
+main: org.basicsmp.auction.AuctionHousePlugin
+api-version: '26.3'
+depend: [Vault]
+commands:
+  ah:
+    description: BasicSMP AuctionHouse
+    usage: /ah
+permissions:
+  basicsmp.auction.admin:
+    default: op

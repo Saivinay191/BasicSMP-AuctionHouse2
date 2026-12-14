@@ -1,0 +1,4 @@
+tax-percent: 5.0
+minimum-bid-increase-percent: 5.0
+minimum-bid-increase-flat: 1.0
+durations-hours: [1, 6, 12, 24, 48]
