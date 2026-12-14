@@ -38,7 +38,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
             }
             loadAuctions();
         } catch (Exception e) { getLogger().severe("Database startup failed: " + e.getMessage()); getServer().getPluginManager().disablePlugin(this); return; }
-        Objects.requireNonNull(getCommand("ah")).setExecutor(this);
+        Objects.requireNonNull(getCommand("bsah")).setExecutor(this);
         Bukkit.getScheduler().runTaskTimer(this, this::finishExpired, 20L, 20L * 10);
         getLogger().info("BasicSMP AuctionHouse 2.0 MVP enabled.");
     }
