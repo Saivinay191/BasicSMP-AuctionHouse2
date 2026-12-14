@@ -3,7 +3,7 @@ name: Build AuctionHouse 2.0
 
 on:
   push:
-    branches: [main, feature/modern-auction-gui]
+    branches: [main, feature/modern-auction-gui, feature/full-gui-auction]
   workflow_dispatch:
 
 jobs:
