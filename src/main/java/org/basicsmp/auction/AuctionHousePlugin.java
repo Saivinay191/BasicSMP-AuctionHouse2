@@ -62,8 +62,8 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            p.sendMessage("§6BasicSMP AuctionHouse §7| §e/ah sell <starting-price> <hours>");
-            p.sendMessage("§e/ah list §7| §e/ah bid <id> <amount> §7| §e/ah cancel <id>");
+            p.sendMessage("§6BasicSMP AuctionHouse §7| §e/bsah sell <starting-price> <hours>");
+            p.sendMessage("§e/bsah list §7| §e/bsah bid <id> <amount> §7| §e/bsah cancel <id>");
             return true;
         }
         try {
@@ -72,7 +72,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
                 case "list" -> list(p);
                 case "bid" -> bid(p, args);
                 case "cancel" -> cancel(p, args);
-                default -> p.sendMessage("§cUnknown command. Use /ah help.");
+                default -> p.sendMessage("§cUnknown command. Use /bsah help.");
             }
         } catch (NumberFormatException e) { p.sendMessage("§cInvalid number."); }
           catch (Exception e) { getLogger().severe("Auction command error: " + e); p.sendMessage("§cSomething went wrong. Contact staff."); }
@@ -80,7 +80,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
     }
 
     private void sell(Player p, String[] args) throws Exception {
-        if (args.length != 3) { p.sendMessage("§eUsage: /ah sell <starting-price> <hours>"); return; }
+        if (args.length != 3) { p.sendMessage("§eUsage: /bsah sell <starting-price> <hours>"); return; }
         double price = Double.parseDouble(args[1]); int hours = Integer.parseInt(args[2]);
         List<Integer> allowed = getConfig().getIntegerList("durations-hours");
         if (price <= 0 || !allowed.contains(hours)) { p.sendMessage("§cPrice must be positive. Allowed durations: " + allowed); return; }
@@ -108,7 +108,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
     }
 
     private void bid(Player p, String[] args) throws Exception {
-        if (args.length != 3) { p.sendMessage("§eUsage: /ah bid <id> <amount>"); return; }
+        if (args.length != 3) { p.sendMessage("§eUsage: /bsah bid <id> <amount>"); return; }
         int id = Integer.parseInt(args[1]); double amount = Double.parseDouble(args[2]);
         Auction a = auctions.get(id);
         if (a == null || a.endsAt() <= System.currentTimeMillis()) { p.sendMessage("§cAuction not found or expired."); return; }
@@ -140,7 +140,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
     }
 
     private void cancel(Player p, String[] args) throws Exception {
-        if (args.length != 2) { p.sendMessage("§eUsage: /ah cancel <id>"); return; }
+        if (args.length != 2) { p.sendMessage("§eUsage: /bsah cancel <id>"); return; }
         int id = Integer.parseInt(args[1]); Auction a = auctions.get(id);
         if (a == null || !a.seller().equals(p.getUniqueId())) { p.sendMessage("§cAuction not found or not yours."); return; }
         if (a.bidder() != null) { p.sendMessage("§cYou cannot cancel after a bid has been placed."); return; }
