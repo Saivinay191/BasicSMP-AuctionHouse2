@@ -79,24 +79,71 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
         return true;
     }
 
-    private void sell(Player p, String[] args) throws Exception {
-        if (args.length != 3) { p.sendMessage("§eUsage: /bsah sell <starting-price> <hours>"); return; }
-        double price = Double.parseDouble(args[1]); int hours = Integer.parseInt(args[2]);
-        List<Integer> allowed = getConfig().getIntegerList("durations-hours");
-        if (price <= 0 || !allowed.contains(hours)) { p.sendMessage("§cPrice must be positive. Allowed durations: " + allowed); return; }
-        ItemStack hand = p.getInventory().getItemInMainHand();
-        if (hand.getType() == Material.AIR) { p.sendMessage("§cHold the item you want to list."); return; }
-        ItemStack item = hand.clone();
-        p.getInventory().setItemInMainHand(null);
-        long end = System.currentTimeMillis() + hours * 3_600_000L;
-        try (PreparedStatement ps = db.prepareStatement("INSERT INTO auctions(seller,seller_name,item,start_price,highest_bid,bidder,ends_at) VALUES(?,?,?,?,?,NULL,?)", Statement.RETURN_GENERATED_KEYS)) {
-            ps.setString(1, p.getUniqueId().toString()); ps.setString(2, p.getName()); ps.setString(3, encodeItem(item));
-            ps.setDouble(4, price); ps.setDouble(5, 0); ps.setLong(6, end); ps.executeUpdate();
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                if (keys.next()) p.sendMessage("§aListed as auction #" + keys.getInt(1) + " for " + hours + " hour(s).");
-            }
-        } catch (Exception e) { p.getInventory().addItem(item); throw e; }
+    
+private void sell(Player p, String[] args) throws Exception {
+    if (args.length != 3) {
+        p.sendMessage("§eUsage: /bsah sell <starting-price> <hours>");
+        return;
     }
+
+    double price = Double.parseDouble(args[1]);
+    int hours = Integer.parseInt(args[2]);
+
+    List<Integer> allowed = getConfig().getIntegerList("durations-hours");
+
+    if (price <= 0 || !allowed.contains(hours)) {
+        p.sendMessage("§cPrice must be positive. Allowed durations: " + allowed);
+        return;
+    }
+
+    ItemStack hand = p.getInventory().getItemInMainHand();
+
+    if (hand.getType() == Material.AIR) {
+        p.sendMessage("§cHold the item you want to list.");
+        return;
+    }
+
+    ItemStack item = hand.clone();
+    long end = System.currentTimeMillis() + hours * 3_600_000L;
+
+    try (PreparedStatement ps = db.prepareStatement(
+        "INSERT INTO auctions(seller,seller_name,item,start_price,highest_bid,bidder,ends_at) VALUES(?,?,?,?,?,NULL,?)",
+        Statement.RETURN_GENERATED_KEYS
+    )) {
+        ps.setString(1, p.getUniqueId().toString());
+        ps.setString(2, p.getName());
+        ps.setString(3, encodeItem(item));
+        ps.setDouble(4, price);
+        ps.setDouble(5, 0);
+        ps.setLong(6, end);
+        ps.executeUpdate();
+
+        try (ResultSet keys = ps.getGeneratedKeys()) {
+            if (keys.next()) {
+                int id = keys.getInt(1);
+
+                Auction auction = new Auction(
+                    id,
+                    p.getUniqueId(),
+                    p.getName(),
+                    item,
+                    price,
+                    0,
+                    null,
+                    end
+                );
+
+                auctions.put(id, auction);
+                p.getInventory().setItemInMainHand(null);
+
+                p.sendMessage("§aListed as auction #" + id +
+                    " for " + hours + " hour(s).");
+            } else {
+                throw new SQLException("Could not retrieve auction ID.");
+            }
+        }
+    }
+}
 
     private void list(Player p) {
         p.sendMessage("§6--- Active Auctions ---");
