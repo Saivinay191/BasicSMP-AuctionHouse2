@@ -6,6 +6,11 @@ import org.bukkit.Material;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.event.Listener;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.io.BukkitObjectInputStream;
@@ -16,10 +21,12 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class AuctionHousePlugin extends JavaPlugin implements CommandExecutor {
+public final class AuctionHousePlugin extends JavaPlugin implements CommandExecutor, Listener {
     private Economy economy;
     private Connection db;
     private final Map<Integer, Auction> auctions = new ConcurrentHashMap<>();
+    private final Map<UUID,Map<Integer,Integer>> guiSlots = new ConcurrentHashMap<>();
+    private final Map<UUID,Integer> guiSelection = new ConcurrentHashMap<>();
 
     private record Auction(int id, UUID seller, String sellerName, ItemStack item,
                            double startPrice, double highestBid, UUID bidder, long endsAt) {}
@@ -39,6 +46,7 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
             loadAuctions();
         } catch (Exception e) { getLogger().severe("Database startup failed: " + e.getMessage()); getServer().getPluginManager().disablePlugin(this); return; }
         Objects.requireNonNull(getCommand("bsah")).setExecutor(this);
+        getServer().getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimer(this, this::finishExpired, 20L, 20L * 10);
         getLogger().info("BasicSMP AuctionHouse 2.0 MVP enabled.");
     }
@@ -61,7 +69,8 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
-        if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
+        if (args.length == 0) { openMain(p); return true; }
+        if (args[0].equalsIgnoreCase("help")) {
             p.sendMessage("§6BasicSMP AuctionHouse §7| §e/bsah sell <starting-price> <hours>");
             p.sendMessage("§e/bsah list §7| §e/bsah bid <id> <amount> §7| §e/bsah cancel <id>");
             return true;
@@ -80,6 +89,10 @@ public final class AuctionHousePlugin extends JavaPlugin implements CommandExecu
     }
 
     
+    private ItemStack menuItem(Material material,String name,String... lore){ ItemStack i=new ItemStack(material); ItemMeta m=i.getItemMeta(); m.setDisplayName("§b"+name); if(lore.length>0)m.setLore(Arrays.asList(lore)); i.setItemMeta(m); return i; }
+    private void openMain(Player p){ Inventory i=Bukkit.createInventory(null,27,"§8Auction House"); i.setItem(11,menuItem(Material.EMERALD,"Browse Auctions","§7View player listings")); i.setItem(13,menuItem(Material.CHEST,"Sell Item","§7Hold an item and use /bsah sell <price> <hours>")); i.setItem(15,menuItem(Material.BOOK,"My Auctions","§7View your active listings")); i.setItem(22,menuItem(Material.BARRIER,"Close")); p.openInventory(i); }
+    private void openListings(Player p,boolean mine){ Inventory i=Bukkit.createInventory(null,54,mine?"§8My Auctions":"§8Browse Auctions"); Map<Integer,Integer> slots=new HashMap<>(); int n=0; for(Auction a:auctions.values().stream().sorted(Comparator.comparingInt(Auction::id)).toList()){ if(a.endsAt()<=System.currentTimeMillis()||(mine&&!a.seller().equals(p.getUniqueId()))||n>=45)continue; ItemStack item=a.item().clone(); ItemMeta m=item.getItemMeta(); m.setLore(Arrays.asList("§7Auction #"+a.id(),"§7Seller: "+a.sellerName(),"§7Current: "+money(a.highestBid()>0?a.highestBid():a.startPrice()),"§eClick for details")); item.setItemMeta(m); i.setItem(n,item); slots.put(n,a.id()); n++; } guiSlots.put(p.getUniqueId(),slots); i.setItem(49,menuItem(Material.ARROW,"Back")); if(n==0)i.setItem(22,menuItem(Material.PAPER,"No active auctions")); p.openInventory(i); }
+    @EventHandler public void onAuctionGuiClick(InventoryClickEvent e){ if(!(e.getWhoClicked() instanceof Player p))return; String t=e.getView().getTitle(); if(!t.startsWith("§8"))return; e.setCancelled(true); if(e.getClickedInventory()!=e.getView().getTopInventory())return; int s=e.getRawSlot(); if(t.equals("§8Auction House")){ if(s==11)openListings(p,false); else if(s==15)openListings(p,true); else if(s==22)p.closeInventory(); } else if(t.equals("§8Browse Auctions")||t.equals("§8My Auctions")){ if(s==49){openMain(p);return;} Integer id=guiSlots.getOrDefault(p.getUniqueId(),Map.of()).get(s); if(id!=null){Auction a=auctions.get(id); if(a==null){openListings(p,false);return;} guiSelection.put(p.getUniqueId(),id); Inventory d=Bukkit.createInventory(null,27,"§8Auction Details"); d.setItem(13,a.item().clone()); d.setItem(11,menuItem(Material.EMERALD,"Place Bid","§7Use /bsah bid "+id+" <amount>")); d.setItem(15,menuItem(Material.PAPER,"Auction Info","§7Seller: "+a.sellerName(),"§7Current: "+money(a.highestBid()>0?a.highestBid():a.startPrice()))); d.setItem(22,menuItem(Material.ARROW,"Back")); p.openInventory(d);} } else if(t.equals("§8Auction Details")&&s==22)openListings(p,false); }
 private void sell(Player p, String[] args) throws Exception {
     if (args.length != 3) {
         p.sendMessage("§eUsage: /bsah sell <starting-price> <hours>");
