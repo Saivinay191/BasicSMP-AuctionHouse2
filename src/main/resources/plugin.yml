@@ -6,7 +6,7 @@ depend: [Vault]
 commands:
   ah:
     description: BasicSMP AuctionHouse
-    usage: /ah
+    usage: /bsah
 permissions:
   basicsmp.auction.admin:
     default: op
